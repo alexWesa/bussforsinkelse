@@ -31,36 +31,6 @@ public class Main {
                     }
                 }, 0, 30, TimeUnit.SECONDS);
 
-
-        /*
-        String url = "jdbc:postgresql://localhost:5432/bussforsinkelse";
-        String user = System.getenv("DB_USER");
-        String password = System.getenv("DB_PASSWORD");
-
-        Departure test = new Departure(
-          "NSR:StopPlace:31821",
-                now(),
-                "NSR:Quay:54834",
-                "6",
-                "Birkelundstoppen",
-                OffsetDateTime.now(),
-                OffsetDateTime.now().plusMinutes(4),
-                true,
-                false
-        );
-
-        DepartureRepository repo = new DepartureRepository(DriverManager.getConnection(url, user, password));
-
-
-
-        try (Connection conn = DriverManager.getConnection(url, user, password);
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("SELECT stop_id, name FROM stop_place")) {
-            while (rs.next()) {
-                System.out.println(rs.getString("stop_id") + " " + rs.getString("name"));
-            }
-
-         */
         }
 
     private static void collectOne(EnturClient entur, List<String> stopIDs) throws SQLException {
@@ -74,12 +44,16 @@ public class Main {
 
             int saved = 0;
             for (String stopID : stopIDs) {
-                for (Departure dep : entur.getDepartures(stopID)) {
-                    if (knownQuays.contains(dep.quayID())) {
-                        repo.save(dep);
-                        saved ++;
-                    }
+                try {
+                    for (Departure dep : entur.getDepartures(stopID)) {
+                        if (knownQuays.contains(dep.quayID())) {
+                            repo.save(dep);
+                            saved ++;
+                        }
 
+                    }
+                } catch (Exception e) {
+                    System.err.println(OffsetDateTime.now() + " Error for " + stopID + ": " + e.getMessage());
                 }
             }
             System.out.println(OffsetDateTime.now() + "Saved " + saved + " departures");
