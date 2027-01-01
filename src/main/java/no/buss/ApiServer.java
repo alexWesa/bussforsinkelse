@@ -1,6 +1,10 @@
 package no.buss;
 
 import io.javalin.Javalin;
+import io.javalin.http.*;
+
+import java.time.DateTimeException;
+import java.time.LocalDate;
 
 public class ApiServer {
 
@@ -15,6 +19,7 @@ public class ApiServer {
 
 
         Javalin app = Javalin.create( config -> {
+            config.http.defaultContentType = "text/plain; charset=utf-8";
 
             config.routes.get("/", ctx -> ctx.result("REST API for bussprosjekt"));
 
@@ -23,6 +28,35 @@ public class ApiServer {
             }
             );
 
+            config.routes.get("/forsinkelser", ctx -> {
+                int grense = ctx.queryParamAsClass("grense", Integer.class)
+                        .check(g -> g >= 0 && g <= 60, "grense må være mellom 0 og 60 minutter")
+                        .getOrDefault(3);
+
+                LocalDate fraDato = lesDato(ctx, "fraDato");
+                LocalDate tilDato = lesDato(ctx, "tilDato");
+
+                if (fraDato != null && tilDato != null && fraDato.isAfter(tilDato)) {
+                    throw new BadRequestResponse("fraDato kan ikke være etter tilDato, " +
+                            "dato som dukker opp først i kalenderen, skal være først her");
+                }
+
+                ctx.json(repo.getForsinkelse(grense, fraDato, tilDato));
+            });
+
         }).start("127.0.0.1", 7070);
+    }
+
+
+    private static LocalDate lesDato(Context ctx, String navn) {
+        String verdi = ctx.queryParam(navn);
+        if (verdi == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(verdi);
+        } catch (DateTimeException e) {
+            throw new BadRequestResponse(navn + " må være en dato på format: år-mnd-dag");
+        }
     }
 }

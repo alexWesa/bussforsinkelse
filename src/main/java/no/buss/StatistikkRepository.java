@@ -1,6 +1,7 @@
 package no.buss;
 
 import java.sql.*;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,4 +35,46 @@ public class StatistikkRepository {
 
         return  resultat;
     }
+
+    public List<Forsinkelse> getForsinkelse(int grense, LocalDate fraDato, LocalDate tilDato) throws SQLException {
+
+        String sql = """ 
+           SELECT s.name AS stopp,
+           q.description AS retning,
+           count(*) AS antall,
+           round(avg(extract(epoch FROM d.expected_time - d.aimed_time))) AS snitt_sekunder,
+           round(avg(CASE WHEN d.expected_time - d.aimed_time > make_interval(mins => ?)
+                          THEN 1.0 ELSE 0 END), 3) AS andel_over_grense
+            FROM departure d
+            JOIN quay q ON q.quay_id = d.quay_id
+            JOIN stop_place s ON s.stop_id = q.stop_id
+            WHERE d.realtime AND NOT d.cancelled
+              AND d.last_seen >= d.expected_time - interval '2 minutes'
+              AND (?::date IS NULL OR d.service_date >= ?::date)
+              AND (?::date IS NULL OR d.service_date <= ?::date)
+            GROUP BY s.name, q.description
+            ORDER BY s.name, q.description;
+                """;
+
+        List<Forsinkelse> resultat = new ArrayList<>();
+
+        try (Connection conn = DriverManager.getConnection(url, user, password);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, grense);
+            ps.setObject(2, fraDato);
+            ps.setObject(3, fraDato);
+            ps.setObject(4, tilDato);
+            ps.setObject(5, tilDato);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    resultat.add(new Forsinkelse(rs.getString("stopp"), rs.getString("retning"),
+                            rs.getInt("antall"), rs.getInt("snitt_sekunder"), rs.getDouble("andel_over_grense")));
+                }
+            }
+
+
+            return resultat;
+        }
+    }
+
 }
