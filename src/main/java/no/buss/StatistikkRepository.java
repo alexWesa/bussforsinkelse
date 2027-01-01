@@ -36,25 +36,42 @@ public class StatistikkRepository {
         return  resultat;
     }
 
-    public List<Forsinkelse> getForsinkelse(int grense, LocalDate fraDato, LocalDate tilDato, String stopp) throws SQLException {
+    private static final String STATISTIKK = """
+         count(*) AS antall,
+         round(avg(extract(epoch FROM d.expected_time - d.aimed_time))) AS snitt_sekunder,
+         round(avg(CASE WHEN d.expected_time - d.aimed_time < interval '-30 seconds'
+                        THEN 1.0 ELSE 0 END), 3) AS andel_for_tidlig,
+         round(avg(CASE WHEN d.expected_time - d.aimed_time > make_interval(mins => ?)
+                        THEN 1.0 ELSE 0 END), 3) AS andel_over_grense
+        FROM departure d
+        JOIN quay q ON q.quay_id = d.quay_id
+        JOIN stop_place s ON s.stop_id = q.stop_id
+        WHERE d.realtime AND NOT d.cancelled
+          AND d.last_seen >= d.expected_time - interval '2 minutes'
+          AND (?::date IS NULL OR d.service_date >= ?::date)
+          AND (?::date IS NULL OR d.service_date <= ?::date)
+          AND (?::text IS NULL OR s.stop_id = ?::text)
+        """;
+        /*
+        settFilter henger sammen med '?'-ene over, så hvis man skal legge til flere filter
+        må begge endres.
+         */
+    private static void settFilter(PreparedStatement ps, Filter filter) throws SQLException {
+        ps.setInt(1, filter.grense());
+        ps.setObject(2, filter.fraDato());
+        ps.setObject(3, filter.fraDato());
+        ps.setObject(4, filter.tilDato());
+        ps.setObject(5, filter.tilDato());
+        ps.setString(6, filter.stopp());
+        ps.setString(7, filter.stopp());
+    }
+
+    public List<Forsinkelse> getForsinkelse(Filter filter) throws SQLException {
 
         String sql = """ 
            SELECT s.name AS stopp,
            q.description AS retning,
-           count(*) AS antall,
-           round(avg(extract(epoch FROM d.expected_time - d.aimed_time))) AS snitt_sekunder,
-           round(avg(CASE WHEN d.expected_time - d.aimed_time < interval '-30 seconds'
-                          THEN 1.0 ELSE 0 END), 3) AS andel_for_tidlig,
-           round(avg(CASE WHEN d.expected_time - d.aimed_time > make_interval(mins => ?)
-                          THEN 1.0 ELSE 0 END), 3) AS andel_over_grense
-            FROM departure d
-            JOIN quay q ON q.quay_id = d.quay_id
-            JOIN stop_place s ON s.stop_id = q.stop_id
-            WHERE d.realtime AND NOT d.cancelled
-              AND d.last_seen >= d.expected_time - interval '2 minutes'
-              AND (?::date IS NULL OR d.service_date >= ?::date)
-              AND (?::date IS NULL OR d.service_date <= ?::date)
-              AND (?::text IS NULL OR s.stop_id = ?::text)
+           """ + STATISTIKK + """ 
             GROUP BY s.name, q.description
             ORDER BY s.name, q.description;
                 """;
@@ -63,13 +80,7 @@ public class StatistikkRepository {
 
         try (Connection conn = DriverManager.getConnection(url, user, password);
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, grense);
-            ps.setObject(2, fraDato);
-            ps.setObject(3, fraDato);
-            ps.setObject(4, tilDato);
-            ps.setObject(5, tilDato);
-            ps.setString(6, stopp);
-            ps.setString(7, stopp);
+            settFilter(ps, filter);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     resultat.add(new Forsinkelse(rs.getString("stopp"), rs.getString("retning"),
@@ -84,25 +95,12 @@ public class StatistikkRepository {
     }
 
 
-    public List<LinjeForsinkelse> getLinje(int grense, LocalDate fraDato, LocalDate tilDato, String stopp) throws SQLException {
+    public List<LinjeForsinkelse> getLinjeForsinkelse(Filter filter) throws SQLException {
         String sql = """ 
            SELECT s.name AS stopp,
            d.line_code AS linje,
            q.description AS retning,
-           count(*) AS antall,
-           round(avg(extract(epoch FROM d.expected_time - d.aimed_time))) AS snitt_sekunder,
-           round(avg(CASE WHEN d.expected_time - d.aimed_time < interval '-30 seconds'
-                          THEN 1.0 ELSE 0 END), 3) AS andel_for_tidlig,
-           round(avg(CASE WHEN d.expected_time - d.aimed_time > make_interval(mins => ?)
-                          THEN 1.0 ELSE 0 END), 3) AS andel_over_grense
-            FROM departure d
-            JOIN quay q ON q.quay_id = d.quay_id
-            JOIN stop_place s ON s.stop_id = q.stop_id
-            WHERE d.realtime AND NOT d.cancelled
-              AND d.last_seen >= d.expected_time - interval '2 minutes'
-              AND (?::date IS NULL OR d.service_date >= ?::date)
-              AND (?::date IS NULL OR d.service_date <= ?::date)
-              AND (?::text IS NULL OR s.stop_id = ?::text)
+           """ + STATISTIKK + """
             GROUP BY s.name, d.line_code, q.description
             ORDER BY s.name, d.line_code, q.description;
                 """;
@@ -113,13 +111,7 @@ public class StatistikkRepository {
 
         try (Connection conn = DriverManager.getConnection(url, user, password);
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, grense);
-            ps.setObject(2, fraDato);
-            ps.setObject(3, fraDato);
-            ps.setObject(4, tilDato);
-            ps.setObject(5, tilDato);
-            ps.setString(6, stopp);
-            ps.setString(7, stopp);
+            settFilter(ps, filter);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     resultat.add(new LinjeForsinkelse(rs.getString("linje"), rs.getString("stopp"), rs.getString("retning"),
@@ -133,26 +125,13 @@ public class StatistikkRepository {
         }
     }
 
-    public List<TimeForsinkelse> getTimer(int grense, LocalDate fraDato, LocalDate tilDato, String stopp) throws SQLException {
+    public List<TimeForsinkelse> getTimeForsinkelse(Filter filter) throws SQLException {
 
         String sql = """ 
            SELECT s.name AS stopp,
            extract(hour FROM d.aimed_time AT TIME ZONE 'Europe/Oslo')::int AS time,
            q.description AS retning,
-           count(*) AS antall,
-           round(avg(extract(epoch FROM d.expected_time - d.aimed_time))) AS snitt_sekunder,
-           round(avg(CASE WHEN d.expected_time - d.aimed_time < interval '-30 seconds'
-                          THEN 1.0 ELSE 0 END), 3) AS andel_for_tidlig,
-           round(avg(CASE WHEN d.expected_time - d.aimed_time > make_interval(mins => ?)
-                          THEN 1.0 ELSE 0 END), 3) AS andel_over_grense
-            FROM departure d
-            JOIN quay q ON q.quay_id = d.quay_id
-            JOIN stop_place s ON s.stop_id = q.stop_id
-            WHERE d.realtime AND NOT d.cancelled
-              AND d.last_seen >= d.expected_time - interval '2 minutes'
-              AND (?::date IS NULL OR d.service_date >= ?::date)
-              AND (?::date IS NULL OR d.service_date <= ?::date)
-              AND (?::text IS NULL OR s.stop_id = ?::text)
+           """ + STATISTIKK + """
             GROUP BY s.name, time, q.description
             ORDER BY s.name, time, q.description;
                 """;
@@ -161,13 +140,7 @@ public class StatistikkRepository {
 
         try (Connection conn = DriverManager.getConnection(url, user, password);
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, grense);
-            ps.setObject(2, fraDato);
-            ps.setObject(3, fraDato);
-            ps.setObject(4, tilDato);
-            ps.setObject(5, tilDato);
-            ps.setString(6, stopp);
-            ps.setString(7, stopp);
+            settFilter(ps, filter);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     resultat.add(new TimeForsinkelse(rs.getInt("time"), rs.getString("stopp"), rs.getString("retning"),
