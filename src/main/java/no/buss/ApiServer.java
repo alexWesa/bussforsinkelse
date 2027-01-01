@@ -46,6 +46,40 @@ public class ApiServer {
                 ctx.json(repo.getForsinkelse(grense, fraDato, tilDato, stopp));
             });
 
+            config.routes.get("/forsinkelser/linjer", ctx -> {
+                int grense = ctx.queryParamAsClass("grense", Integer.class)
+                        .check(g -> g >= 0 && g <= 60, "grense må være mellom 0 og 60 minutter")
+                        .getOrDefault(3);
+
+                LocalDate fraDato = lesDato(ctx, "fraDato");
+                LocalDate tilDato = lesDato(ctx, "tilDato");
+
+                if (fraDato != null && tilDato != null && fraDato.isAfter(tilDato)) {
+                    throw new BadRequestResponse("fraDato kan ikke være etter tilDato, " +
+                            "dato som dukker opp først i kalenderen, skal være først her");
+                }
+                String stopp = lesStopp(ctx, repo);
+
+                ctx.json(repo.getLinje(grense, fraDato, tilDato, stopp));
+            });
+
+            config.routes.get("/forsinkelser/timer", ctx -> {
+                int grense = ctx.queryParamAsClass("grense", Integer.class)
+                        .check(g -> g >= 0 && g <= 60, "grense må være mellom 0 og 60 minutter")
+                        .getOrDefault(3);
+
+                LocalDate fraDato = lesDato(ctx, "fraDato");
+                LocalDate tilDato = lesDato(ctx, "tilDato");
+
+                if (fraDato != null && tilDato != null && fraDato.isAfter(tilDato)) {
+                    throw new BadRequestResponse("fraDato kan ikke være etter tilDato, " +
+                            "dato som dukker opp først i kalenderen, skal være først her");
+                }
+                String stopp = lesStopp(ctx, repo);
+
+                ctx.json(repo.getTimer(grense, fraDato, tilDato, stopp));
+            });
+
         }).start("127.0.0.1", 7070);
     }
 
