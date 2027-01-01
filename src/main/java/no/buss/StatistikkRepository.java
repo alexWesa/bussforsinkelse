@@ -36,7 +36,7 @@ public class StatistikkRepository {
         return  resultat;
     }
 
-    public List<Forsinkelse> getForsinkelse(int grense, LocalDate fraDato, LocalDate tilDato) throws SQLException {
+    public List<Forsinkelse> getForsinkelse(int grense, LocalDate fraDato, LocalDate tilDato, String stopp) throws SQLException {
 
         String sql = """ 
            SELECT s.name AS stopp,
@@ -52,6 +52,7 @@ public class StatistikkRepository {
               AND d.last_seen >= d.expected_time - interval '2 minutes'
               AND (?::date IS NULL OR d.service_date >= ?::date)
               AND (?::date IS NULL OR d.service_date <= ?::date)
+              AND (?::text IS NULL OR s.stop_id = ?::text)
             GROUP BY s.name, q.description
             ORDER BY s.name, q.description;
                 """;
@@ -65,6 +66,8 @@ public class StatistikkRepository {
             ps.setObject(3, fraDato);
             ps.setObject(4, tilDato);
             ps.setObject(5, tilDato);
+            ps.setString(6, stopp);
+            ps.setString(7, stopp);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     resultat.add(new Forsinkelse(rs.getString("stopp"), rs.getString("retning"),

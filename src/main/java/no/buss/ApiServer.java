@@ -3,6 +3,7 @@ package no.buss;
 import io.javalin.Javalin;
 import io.javalin.http.*;
 
+import java.sql.SQLException;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 
@@ -40,8 +41,9 @@ public class ApiServer {
                     throw new BadRequestResponse("fraDato kan ikke være etter tilDato, " +
                             "dato som dukker opp først i kalenderen, skal være først her");
                 }
+                String stopp = lesStopp(ctx, repo);
 
-                ctx.json(repo.getForsinkelse(grense, fraDato, tilDato));
+                ctx.json(repo.getForsinkelse(grense, fraDato, tilDato, stopp));
             });
 
         }).start("127.0.0.1", 7070);
@@ -58,5 +60,18 @@ public class ApiServer {
         } catch (DateTimeException e) {
             throw new BadRequestResponse(navn + " må være en dato på format: år-mnd-dag");
         }
+    }
+
+    private static String lesStopp(Context ctx, StatistikkRepository repo) throws SQLException {
+        String verdi = ctx.queryParam("stopp");
+        if (verdi == null) {
+            return null;
+        }
+        for (Stoppested s : repo.getStoppesteder()) {
+            if (s.id().equals(verdi)) {
+                return verdi;
+            }
+        }
+        throw new BadRequestResponse(verdi + " finnes ikke i databasen. Se /stoppesteder for gyldige stopp");
     }
 }
