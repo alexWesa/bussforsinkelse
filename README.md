@@ -14,8 +14,8 @@ Innstilte avganger og avganger uten sanntid er ikke med.
 
 ## Foreløpige funn
 
-- Rundt **40%** av bussene som kommer fra sentrum er mere enn *tre minutter* forsinket! Bare **12%** mot sentrum er forsinket.
-- **Linje 4** er mest forsinket, hele (ca.) 66% av avgangene mot Fyllingsdalen er forsinket !!
+- Rundt **40%** av bussene som kommer fra sentrum er mer enn *tre minutter* forsinket! Bare **12%** mot sentrum er forsinket.
+- **Linje 4** er mest forsinket, hele (ca.) 66% av avgangene mot Fyllingsdalen er mer enn *tre minutter* forsinket !!
 - Mot sentrum går linje 4 ofte for tidlig, **47%** går mer enn 30 sekund før oppsatt tid ! 
 - Forsinkelsene er størst i rushtiden, rundt kl. 8 og kl. 14-17.
 
